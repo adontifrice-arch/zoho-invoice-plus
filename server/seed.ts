@@ -399,6 +399,9 @@ export function seedStore(clock: Clock): Store {
     payments: payments.map((payment) => ({ ...payment, ...origin, currencyCode: "EUR" })) as Payment[],
     taxes: [],
     currencies: [],
+    gedDocuments: [],
+    deductibles: [],
+    pushSubscriptions: [],
     zoho: emptyZoho(),
   };
 }

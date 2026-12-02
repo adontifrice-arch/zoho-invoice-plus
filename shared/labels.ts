@@ -1,5 +1,5 @@
-import type { InvoiceViewStatus, QuoteStatus } from "./types.js";
-import { PAYMENT_METHODS } from "./types.js";
+import type { DeductibleCategory, GedDocType, InvoiceViewStatus, QuoteStatus } from "./types.js";
+import { DEDUCTIBLE_CATEGORIES, GED_DOC_TYPES, PAYMENT_METHODS } from "./types.js";
 import type { PaymentMethod } from "./types.js";
 
 export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
@@ -30,4 +30,13 @@ export function invoiceStatusLabel(status: InvoiceViewStatus, dueCents = 0): str
 
 export function paymentMethodLabel(method: PaymentMethod): string {
   return PAYMENT_METHODS.find((entry) => entry.id === method)?.label ?? method;
+}
+
+export function gedDocTypeLabel(type: GedDocType | null): string {
+  if (!type) return "Non qualifié";
+  return GED_DOC_TYPES.find((entry) => entry.id === type)?.label ?? type;
+}
+
+export function deductibleCategoryLabel(category: DeductibleCategory): string {
+  return DEDUCTIBLE_CATEGORIES.find((entry) => entry.id === category)?.label ?? category;
 }

@@ -261,6 +261,84 @@ export type Currency = {
   updatedAt: string;
 };
 
+export const GED_DOC_TYPES = [
+  { id: "supplier_invoice", label: "Facture fournisseur" },
+  { id: "receipt", label: "Reçu" },
+  { id: "expense", label: "Note de frais" },
+  { id: "sales_pdf", label: "PDF de vente" },
+  { id: "other", label: "Autre" },
+] as const;
+
+export type GedDocType = (typeof GED_DOC_TYPES)[number]["id"];
+
+export const DEDUCTIBLE_CATEGORIES = [
+  { id: "supplies", label: "Fournitures" },
+  { id: "travel", label: "Déplacement" },
+  { id: "subcontracting", label: "Sous-traitance" },
+  { id: "meals", label: "Restauration" },
+  { id: "equipment", label: "Matériel" },
+  { id: "software", label: "Logiciels / abonnements" },
+  { id: "other", label: "Autre" },
+] as const;
+
+export type DeductibleCategory = (typeof DEDUCTIBLE_CATEGORIES)[number]["id"];
+
+export type GedQualificationStatus = "unqualified" | "qualified";
+export type GedReviewStatus = "draft" | "reviewed" | "archived";
+
+export type GedDocument = {
+  id: string;
+  originalName: string;
+  storedName: string;
+  mimeType: string;
+  sizeBytes: number;
+  qualificationStatus: GedQualificationStatus;
+  docType: GedDocType | null;
+  supplierName: string;
+  issueDate: string;
+  htCents: number | null;
+  vatCents: number | null;
+  ttcCents: number | null;
+  currencyCode: string;
+  reference: string;
+  notes: string;
+  deductible: boolean;
+  deductibleId: string | null;
+  reviewStatus: GedReviewStatus;
+  sourceKind: "upload" | "scan" | "sales_pdf";
+  sourceRef: string;
+  ocrStatus: "none" | "pending" | "done" | "failed";
+  ocrError: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type Deductible = {
+  id: string;
+  gedDocumentId: string;
+  category: DeductibleCategory;
+  supplierName: string;
+  issueDate: string;
+  htCents: number;
+  vatCents: number;
+  ttcCents: number;
+  currencyCode: string;
+  reference: string;
+  notes: string;
+  fiscalYear: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PushSubscriptionRecord = {
+  id: string;
+  email: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  createdAt: string;
+};
+
 export type Store = {
   version: 1;
   settings: Settings;
@@ -272,6 +350,9 @@ export type Store = {
   payments: Payment[];
   taxes: Tax[];
   currencies: Currency[];
+  gedDocuments: GedDocument[];
+  deductibles: Deductible[];
+  pushSubscriptions: PushSubscriptionRecord[];
   zoho: ZohoConnection;
 };
 

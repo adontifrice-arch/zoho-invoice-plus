@@ -1,7 +1,10 @@
 import express from "express";
 import path from "node:path";
+import { systemClock } from "../shared/clock.js";
 import { authRouter, requireAccount } from "./auth.js";
+import { ensurePushConfigured, runNotificationSweep } from "./push.js";
 import { apiError, router } from "./routes.js";
+import { readStore, saveStore } from "./store.js";
 
 const app = express();
 app.set("trust proxy", 1);
@@ -47,4 +50,15 @@ server.on("error", (error) => {
 });
 server.on("listening", () => {
   console.log(`Facturation http://127.0.0.1:${port}`);
+  const push = ensurePushConfigured();
+  console.log(push.ok ? "Notifications : VAPID prêt" : "Notifications : VAPID indisponible");
+  const sweep = async () => {
+    try {
+      saveStore(await runNotificationSweep(readStore(), systemClock()));
+    } catch (error) {
+      console.error("Sweep notifications", error);
+    }
+  };
+  void sweep();
+  setInterval(() => void sweep(), 6 * 60 * 60 * 1000);
 });

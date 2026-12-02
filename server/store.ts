@@ -44,6 +44,7 @@ function isStore(value: unknown): value is Store {
     Array.isArray(store.invoices) &&
     Array.isArray(store.creditNotes) &&
     Array.isArray(store.payments)
+    // gedDocuments / deductibles / pushSubscriptions are optional on disk; normalize fills defaults
   );
 }
 

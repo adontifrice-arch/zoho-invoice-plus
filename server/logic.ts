@@ -820,6 +820,9 @@ export function removeDemoRecords(store: Store): {
     payments: keptFromZoho(store.payments),
     taxes: keptFromZoho(store.taxes),
     currencies: keptFromZoho(store.currencies),
+    gedDocuments: store.gedDocuments ?? [],
+    deductibles: store.deductibles ?? [],
+    pushSubscriptions: store.pushSubscriptions ?? [],
   };
   return {
     store: next,

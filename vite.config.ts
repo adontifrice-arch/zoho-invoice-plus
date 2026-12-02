@@ -11,6 +11,7 @@ export default defineConfig({
       includeAssets: ["icons/icon-192.png", "icons/icon-512.png", "manifest.webmanifest"],
       manifest: false,
       workbox: {
+        importScripts: ["push-handler.js"],
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2,webmanifest}"],

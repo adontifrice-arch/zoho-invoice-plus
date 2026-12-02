@@ -1,12 +1,12 @@
 ﻿{
-  "name": "Atrium Facturation",
-  "short_name": "Atrium",
+  "name": "Off The Grid — Facturation",
+  "short_name": "Off The Grid",
   "description": "Facturation privée",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "theme_color": "#1e3f33",
+  "theme_color": "#0e5f68",
   "background_color": "#f3efe6",
   "lang": "fr",
   "icons": [

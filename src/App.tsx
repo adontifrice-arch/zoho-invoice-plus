@@ -2,6 +2,8 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { CreditNoteDetail, CreditNoteList } from "./pages/CreditNotes";
 import { CustomerDetail, CustomerForm, CustomerList } from "./pages/Customers";
 import { Dashboard } from "./pages/Dashboard";
+import { DeductiblesPage } from "./pages/Deductibles";
+import { GedDetail, GedList } from "./pages/Ged";
 import { CreditNoteForm, InvoiceDetail, InvoiceEditor, InvoicePlaceholder, InvoiceWorkspace } from "./pages/Invoices";
 import { ItemList } from "./pages/Items";
 import { PaymentList } from "./pages/Payments";
@@ -39,6 +41,9 @@ export function App() {
             <Route path="avoirs" element={<CreditNoteList />} />
             <Route path="avoirs/:id" element={<CreditNoteDetail />} />
             <Route path="paiements" element={<PaymentList />} />
+            <Route path="ged" element={<GedList />} />
+            <Route path="ged/:id" element={<GedDetail />} />
+            <Route path="deductibles" element={<DeductiblesPage />} />
             <Route path="import-zoho" element={<ZohoImportPage />} />
             <Route path="reglages" element={<SettingsPage />} />
             <Route path="*" element={<NotFound />} />

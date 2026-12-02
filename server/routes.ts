@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { NextFunction, Request, Response } from "express";
+import multer from "multer";
 import { systemClock } from "../shared/clock.js";
 import type { Store } from "../shared/types.js";
 import {
@@ -36,6 +37,15 @@ import { readStore, resetStore, saveStore, storageReport } from "./store.js";
 import { beginOAuth, disconnectZoho, finishOAuth, forgetZoho, importFromZoho, importZohoBundle, saveZohoConfig, selectOrganization } from "./zoho.js";
 import { toPublicZoho } from "../shared/zoho-public.js";
 import { customerTitle } from "../shared/format.js";
+import { applyOcrFields, deleteGedDocument, ingestGedDocument, qualifyGedDocument } from "./ged.js";
+import { readGedFile } from "./ged-files.js";
+import { ocrConfigured, runMindeeOcr } from "./ocr.js";
+import { ensurePushConfigured, removePushSubscription, runNotificationSweep, sendPushToAll, upsertPushSubscription } from "./push.js";
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+});
 
 export const router = Router();
 
@@ -132,7 +142,9 @@ router.get("/customers/:id/statement/pdf", async (req, res) => {
   const customer = store.customers.find((entry) => entry.id === param(req.params.id));
   if (!customer) throw new AppError("Client introuvable.", 404);
   const pdf = await renderPdf(store, statementModel(store, customer.id, systemClock().today));
-  sendPdf(res, `Releve-${customerTitle(customer)}.pdf`, pdf);
+  const filename = `Releve-${customerTitle(customer)}.pdf`;
+  archiveSalesPdf(store, pdf, filename, `statement:${customer.id}`);
+  sendPdf(res, filename, pdf);
 });
 
 router.post("/customers/:id/statement/email", async (req, res) => {
@@ -222,6 +234,7 @@ router.get("/quotes/:id/pdf", async (req, res) => {
   const quote = store.quotes.find((entry) => entry.id === param(req.params.id));
   if (!quote) throw new AppError("Devis introuvable.", 404);
   const pdf = await renderPdf(store, quoteModel(store, quote));
+  archiveSalesPdf(store, pdf, `Devis-${quote.number}.pdf`, `quote:${quote.id}`);
   sendPdf(res, `Devis-${quote.number}.pdf`, pdf);
 });
 
@@ -266,6 +279,7 @@ router.get("/invoices/:id/pdf", async (req, res) => {
   if (!invoice) throw new AppError("Facture introuvable.", 404);
   const pdf = await renderPdf(store, invoiceModel(store, invoice));
   const name = invoice.number || "brouillon";
+  archiveSalesPdf(store, pdf, `Facture-${name}.pdf`, `invoice:${invoice.id}`);
   sendPdf(res, `Facture-${name}.pdf`, pdf);
 });
 
@@ -312,13 +326,19 @@ router.get("/credit-notes/:id/pdf", async (req, res) => {
   const note = store.creditNotes.find((entry) => entry.id === param(req.params.id));
   if (!note) throw new AppError("Avoir introuvable.", 404);
   const pdf = await renderPdf(store, creditModel(store, note));
+  archiveSalesPdf(store, pdf, `Avoir-${note.number}.pdf`, `credit:${note.id}`);
   sendPdf(res, `Avoir-${note.number}.pdf`, pdf);
 });
 
-router.post("/invoices/:id/payments", (req, res) => {
+router.post("/invoices/:id/payments", async (req, res) => {
   const { store, payment } = createPayment(readStore(), param(req.params.id), req.body as PaymentInput, systemClock());
-  saveStore(store);
-  res.status(201).json({ ...stateBody(), createdId: payment.id });
+  const pushed = await sendPushToAll(store, {
+    title: "Paiement enregistré",
+    body: `${payment.number} · ${(payment.amountCents / 100).toFixed(2)} ${payment.currencyCode}`,
+    url: "/paiements",
+  });
+  saveStore(pushed.store);
+  res.status(201).json({ ...stateBody(pushed.store), createdId: payment.id });
 });
 
 router.delete("/payments/:id", (req, res) => {
@@ -421,6 +441,128 @@ router.post("/zoho/forget", (_req, res) => {
   saveStore(forgetZoho(readStore()));
   res.json(stateBody());
 });
+
+router.get("/ged/ocr-status", (_req, res) => {
+  res.json({ configured: ocrConfigured() });
+});
+
+router.post("/ged/upload", upload.single("file"), async (req, res) => {
+  const file = req.file;
+  if (!file) throw new AppError("Aucun fichier reçu.");
+  const sourceKind = req.body?.source === "scan" ? "scan" : "upload";
+  const clock = systemClock();
+  let { store, document } = ingestGedDocument(
+    readStore(),
+    {
+      buffer: file.buffer,
+      originalName: file.originalname,
+      mimeType: file.mimetype,
+      sourceKind,
+    },
+    clock,
+  );
+
+  let ocrNote = "";
+  if (ocrConfigured()) {
+    store = applyOcrFields(store, document.id, { ocrStatus: "pending" }, clock);
+    try {
+      const ocr = await runMindeeOcr(file.buffer, file.mimetype, file.originalname);
+      store = applyOcrFields(
+        store,
+        document.id,
+        {
+          ...ocr,
+          ocrStatus: "done",
+          ocrError: "",
+        },
+        clock,
+      );
+      ocrNote = "OCR terminé — à qualifier.";
+    } catch (error) {
+      store = applyOcrFields(
+        store,
+        document.id,
+        {
+          ocrStatus: "failed",
+          ocrError: error instanceof Error ? error.message : "OCR impossible",
+        },
+        clock,
+      );
+      ocrNote = "Upload OK, OCR en échec.";
+    }
+  }
+
+  const pushed = await sendPushToAll(store, {
+    title: "Document à qualifier",
+    body: document.originalName || "Nouveau document GED",
+    url: `/ged/${document.id}`,
+  });
+  saveStore(pushed.store);
+  res.status(201).json({ ...stateBody(pushed.store), createdId: document.id, flash: ocrNote || undefined });
+});
+
+router.get("/ged/:id/file", (req, res) => {
+  const document = readStore().gedDocuments.find((row) => row.id === param(req.params.id));
+  if (!document) throw new AppError("Document introuvable.", 404);
+  const buffer = readGedFile(document.storedName);
+  res.setHeader("Content-Type", document.mimeType || "application/octet-stream");
+  res.setHeader("Content-Disposition", `inline; filename="${document.originalName.replace(/"/g, "")}"`);
+  res.send(buffer);
+});
+
+router.post("/ged/:id/qualify", (req, res) => {
+  const { store } = qualifyGedDocument(readStore(), param(req.params.id), req.body ?? {}, systemClock());
+  saveStore(store);
+  res.json(stateBody());
+});
+
+router.delete("/ged/:id", (req, res) => {
+  saveStore(deleteGedDocument(readStore(), param(req.params.id)));
+  res.json({ ...stateBody(), deleted: true });
+});
+
+router.get("/push/vapid-public-key", (_req, res) => {
+  const ready = ensurePushConfigured();
+  res.json({ configured: ready.ok, publicKey: ready.publicKey });
+});
+
+router.post("/push/subscribe", (req, res) => {
+  const email = typeof res.locals.account === "string" ? res.locals.account : "";
+  if (!email) throw new AppError("Connexion requise.", 401);
+  const store = upsertPushSubscription(readStore(), email, req.body ?? {}, systemClock());
+  saveStore(store);
+  res.json({ ok: true, count: store.pushSubscriptions.length });
+});
+
+router.post("/push/unsubscribe", (req, res) => {
+  const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
+  if (!endpoint) throw new AppError("Endpoint manquant.");
+  saveStore(removePushSubscription(readStore(), endpoint));
+  res.json({ ok: true });
+});
+
+router.post("/push/sweep", async (_req, res) => {
+  const store = await runNotificationSweep(readStore(), systemClock());
+  saveStore(store);
+  res.json({ ok: true });
+});
+
+function archiveSalesPdf(store: Store, pdf: Buffer, filename: string, sourceRef: string): void {
+  const existing = store.gedDocuments.find((row) => row.sourceKind === "sales_pdf" && row.sourceRef === sourceRef);
+  if (existing) return;
+  const { store: next } = ingestGedDocument(
+    store,
+    {
+      buffer: pdf,
+      originalName: filename,
+      mimeType: "application/pdf",
+      sourceKind: "sales_pdf",
+      sourceRef,
+    },
+    systemClock(),
+  );
+  saveStore(next);
+}
 
 export function apiError(err: unknown, _req: Request, res: Response, next: NextFunction): void {
   if (err instanceof AppError) {

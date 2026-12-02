@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { VAT_RATES } from "../../shared/types";
@@ -31,7 +31,7 @@ export function SettingsPage() {
       <section className="card" style={{ marginTop: 16 }}>
         <h2>Installer sur le téléphone</h2>
         <p className="hint" style={{ marginTop: 8 }}>
-          Atrium est une application privée (deux comptes Google autorisés). Ouvrez l’URL HTTPS de l’app, puis :
+          Application privée (deux comptes Google autorisés). Ouvrez l’URL HTTPS de l’app, puis :
         </p>
         <ul className="steps">
           <li>
@@ -45,6 +45,7 @@ export function SettingsPage() {
           Connectez-vous ensuite avec un compte Google autorisé. Sans HTTPS, l’installation n’est pas proposée hors localhost.
         </p>
       </section>
+      <PushSettings notify={notify} />
       <section className="card" style={{ marginTop: 16 }}>
         <h2>Données de démonstration</h2>
         <p className="hint" style={{ marginTop: 8 }}>
@@ -213,4 +214,105 @@ function SettingsForm({
       </div>
     </form>
   );
+}
+
+function PushSettings({ notify }: { notify: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [supported, setSupported] = useState(false);
+  const [subscribed, setSubscribed] = useState(false);
+
+  useEffect(() => {
+    const ok = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window;
+    setSupported(ok);
+    if (!ok) return;
+    void navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setSubscribed(Boolean(sub)))
+      .catch(() => setSubscribed(false));
+  }, []);
+
+  async function enable() {
+    setBusy(true);
+    try {
+      const keyRes = await fetch("/api/push/vapid-public-key");
+      const keyData = (await keyRes.json()) as { configured: boolean; publicKey: string };
+      if (!keyData.configured || !keyData.publicKey) throw new Error("Notifications non configurées sur le serveur.");
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("Permission notifications refusée.");
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+      });
+      const payload = sub.toJSON();
+      const response = await fetch("/api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(body.error || "Abonnement impossible.");
+      setSubscribed(true);
+      notify("Notifications activées.");
+    } catch (reason) {
+      notify(reason instanceof Error ? reason.message : "Activation impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disable() {
+    setBusy(true);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        await fetch("/api/push/unsubscribe", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ endpoint: sub.endpoint }),
+        });
+        await sub.unsubscribe();
+      }
+      setSubscribed(false);
+      notify("Notifications désactivées.");
+    } catch (reason) {
+      notify(reason instanceof Error ? reason.message : "Désactivation impossible.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      <h2>Notifications</h2>
+      <p className="hint" style={{ marginTop: 8 }}>
+        Factures (J-3 / retard), documents GED à qualifier, paiements et relances. Sur iPhone, installez d’abord l’app sur l’écran d’accueil.
+      </p>
+      {!supported ? (
+        <p className="hint" style={{ marginTop: 8 }}>Ce navigateur ne gère pas les notifications push.</p>
+      ) : (
+        <div className="actions" style={{ marginTop: 12 }}>
+          {subscribed ? (
+            <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void disable()}>
+              Désactiver
+            </button>
+          ) : (
+            <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void enable()}>
+              {busy ? "Activation…" : "Activer les notifications"}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function urlBase64ToUint8Array(base64String: string): BufferSource {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+  return output;
 }

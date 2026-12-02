@@ -3,12 +3,15 @@ import type {
   Customer,
   CustomerContact,
   DataCenterId,
+  Deductible,
+  GedDocument,
   ImportReport,
   ImportTally,
   Invoice,
   Item,
   MailContact,
   Payment,
+  PushSubscriptionRecord,
   Quote,
   Settings,
   Store,
@@ -33,6 +36,9 @@ export function normalizeStore(value: unknown): Store {
     payments: rows(raw.payments, (row) => withMoney(row) as Payment),
     taxes: rows(raw.taxes, normalizeTax),
     currencies: rows(raw.currencies, normalizeCurrency),
+    gedDocuments: rows(raw.gedDocuments, normalizeGedDocument),
+    deductibles: rows(raw.deductibles, normalizeDeductible),
+    pushSubscriptions: rows(raw.pushSubscriptions, normalizePushSubscription),
     zoho: normalizeZoho(raw.zoho),
   };
 }
@@ -186,6 +192,85 @@ function normalizeTax(row: Record<string, unknown>): Tax | null {
     id: row.id,
     name: typeof row.name === "string" && row.name ? row.name : "Taxe",
     rateBps: Math.min(10000, Math.max(0, rate)),
+  };
+}
+
+function normalizeGedDocument(row: Record<string, unknown>): GedDocument | null {
+  if (typeof row.id !== "string" || typeof row.storedName !== "string") return null;
+  return {
+    id: row.id,
+    originalName: typeof row.originalName === "string" ? row.originalName : "document",
+    storedName: row.storedName,
+    mimeType: typeof row.mimeType === "string" ? row.mimeType : "application/octet-stream",
+    sizeBytes: numberOf(row.sizeBytes) ?? 0,
+    qualificationStatus: row.qualificationStatus === "qualified" ? "qualified" : "unqualified",
+    docType:
+      row.docType === "supplier_invoice" ||
+      row.docType === "receipt" ||
+      row.docType === "expense" ||
+      row.docType === "sales_pdf" ||
+      row.docType === "other"
+        ? row.docType
+        : null,
+    supplierName: typeof row.supplierName === "string" ? row.supplierName : "",
+    issueDate: typeof row.issueDate === "string" ? row.issueDate : "",
+    htCents: numberOf(row.htCents),
+    vatCents: numberOf(row.vatCents),
+    ttcCents: numberOf(row.ttcCents),
+    currencyCode: typeof row.currencyCode === "string" && /^[A-Z]{3}$/i.test(row.currencyCode) ? row.currencyCode.toUpperCase() : "EUR",
+    reference: typeof row.reference === "string" ? row.reference : "",
+    notes: typeof row.notes === "string" ? row.notes : "",
+    deductible: row.deductible === true,
+    deductibleId: typeof row.deductibleId === "string" ? row.deductibleId : null,
+    reviewStatus: row.reviewStatus === "reviewed" || row.reviewStatus === "archived" ? row.reviewStatus : "draft",
+    sourceKind: row.sourceKind === "scan" || row.sourceKind === "sales_pdf" ? row.sourceKind : "upload",
+    sourceRef: typeof row.sourceRef === "string" ? row.sourceRef : "",
+    ocrStatus: row.ocrStatus === "pending" || row.ocrStatus === "done" || row.ocrStatus === "failed" ? row.ocrStatus : "none",
+    ocrError: typeof row.ocrError === "string" ? row.ocrError : "",
+    createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
+    updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : "",
+  };
+}
+
+function normalizeDeductible(row: Record<string, unknown>): Deductible | null {
+  if (typeof row.id !== "string" || typeof row.gedDocumentId !== "string") return null;
+  const category =
+    row.category === "supplies" ||
+    row.category === "travel" ||
+    row.category === "subcontracting" ||
+    row.category === "meals" ||
+    row.category === "equipment" ||
+    row.category === "software" ||
+    row.category === "other"
+      ? row.category
+      : "other";
+  return {
+    id: row.id,
+    gedDocumentId: row.gedDocumentId,
+    category,
+    supplierName: typeof row.supplierName === "string" ? row.supplierName : "",
+    issueDate: typeof row.issueDate === "string" ? row.issueDate : "",
+    htCents: numberOf(row.htCents) ?? 0,
+    vatCents: numberOf(row.vatCents) ?? 0,
+    ttcCents: numberOf(row.ttcCents) ?? 0,
+    currencyCode: typeof row.currencyCode === "string" && /^[A-Z]{3}$/i.test(row.currencyCode) ? row.currencyCode.toUpperCase() : "EUR",
+    reference: typeof row.reference === "string" ? row.reference : "",
+    notes: typeof row.notes === "string" ? row.notes : "",
+    fiscalYear: numberOf(row.fiscalYear) ?? (Number(String(row.issueDate || "").slice(0, 4)) || new Date().getFullYear()),
+    createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
+    updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : "",
+  };
+}
+
+function normalizePushSubscription(row: Record<string, unknown>): PushSubscriptionRecord | null {
+  if (typeof row.id !== "string" || typeof row.endpoint !== "string") return null;
+  return {
+    id: row.id,
+    email: typeof row.email === "string" ? row.email : "",
+    endpoint: row.endpoint,
+    p256dh: typeof row.p256dh === "string" ? row.p256dh : "",
+    auth: typeof row.auth === "string" ? row.auth : "",
+    createdAt: typeof row.createdAt === "string" ? row.createdAt : "",
   };
 }
 
