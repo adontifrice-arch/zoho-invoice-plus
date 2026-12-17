@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { DragEvent, FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { centsToInput, formatDate, formatMoney, parseMoneyToCents } from "../../shared/format";
 import { billingClassLabel, deductibleCategoryLabel, gedDocTypeLabel } from "../../shared/labels";
@@ -19,6 +19,7 @@ export function GedList() {
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<{ id: string; snippet: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
   const [ocrReady, setOcrReady] = useState(false);
 
   useEffect(() => {
@@ -67,20 +68,32 @@ export function GedList() {
     });
   const pending = docs.filter((doc) => doc.qualificationStatus !== "qualified").length;
 
-  async function upload(file: File | undefined, source: "upload" | "scan") {
-    if (!file) return;
+  async function upload(files: FileList | File[] | undefined, source: "upload" | "scan") {
+    const list = files ? [...files] : [];
+    if (list.length === 0) return;
     setBusy(true);
     try {
       const body = new FormData();
-      body.append("file", file);
+      for (const file of list) body.append("file", file);
       body.append("source", source);
       const response = await fetch("/api/ged/upload", { method: "POST", body });
       const text = await response.text();
-      const data = text ? (JSON.parse(text) as { error?: string; createdId?: string }) : {};
+      const data = text
+        ? (JSON.parse(text) as { error?: string; createdId?: string; createdIds?: string[]; failures?: { name: string; error: string }[] })
+        : {};
       if (!response.ok) throw new Error(data.error || "Upload impossible.");
+      const created = data.createdIds ?? (data.createdId ? [data.createdId] : []);
+      const failures = data.failures ?? [];
+      if (created.length === 0) throw new Error(data.error || "Upload impossible.");
       await reload();
-      notify(source === "scan" ? "Scan ajouté à la GED." : "Document ajouté à la GED.");
-      if (data.createdId) navigate(`/ged/${data.createdId}`);
+      if (created.length === 1 && failures.length === 0) {
+        notify(source === "scan" ? "Scan ajouté à la GED." : "Document ajouté à la GED.");
+        const createdId = created[0];
+        if (createdId) navigate(`/ged/${createdId}`);
+      } else {
+        const refused = failures.length ? ` ${failures.length} refusé${failures.length > 1 ? "s" : ""}.` : "";
+        notify(`${created.length} document${created.length > 1 ? "s" : ""} ajouté${created.length > 1 ? "s" : ""} à la GED.${refused}`);
+      }
     } catch (reason) {
       notify(reason instanceof Error ? reason.message : "Upload impossible.");
     } finally {
@@ -90,6 +103,12 @@ export function GedList() {
     }
   }
 
+  function dropFiles(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragOver(false);
+    void upload(event.dataTransfer.files, "upload");
+  }
+
   return (
     <>
       <header className="page-head">
@@ -97,7 +116,7 @@ export function GedList() {
           <p className="kicker">Documents</p>
           <h1>GED</h1>
           <p className="lede">
-            Un fichier déposé ici est lu et indexé sur son texte, qu'il s'agisse d'une facture, d'un contrat ou d'un autre document. {pending ? `${pending} à qualifier.` : "Rien en attente."}
+            Les fichiers déposés ici sont lus et indexés sur leur texte, qu'il s'agisse d'une facture, d'un contrat ou d'un autre document. Plusieurs fichiers partent ensemble. {pending ? `${pending} à qualifier.` : "Rien en attente."}
             {ocrReady ? " OCR Mindee actif pour les scans." : " PDF, Word et texte sont cherchables. Une photo n'a pas de texte lisible."}
           </p>
         </div>
@@ -106,7 +125,7 @@ export function GedList() {
             Scanner
           </button>
           <button className="btn btn-primary" type="button" disabled={busy} onClick={() => fileRef.current?.click()}>
-            Ajouter un fichier
+            Ajouter des fichiers
           </button>
         </div>
       </header>
@@ -116,14 +135,15 @@ export function GedList() {
         accept="image/*"
         capture="environment"
         hidden
-        onChange={(event) => void upload(event.target.files?.[0], "scan")}
+        onChange={(event) => void upload(event.target.files, "scan")}
       />
       <input
         ref={fileRef}
         type="file"
         accept="application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,.txt,.csv,.md,image/*"
+        multiple
         hidden
-        onChange={(event) => void upload(event.target.files?.[0], "upload")}
+        onChange={(event) => void upload(event.target.files, "upload")}
       />
       <div className="toolbar">
         <input
@@ -160,7 +180,16 @@ export function GedList() {
           Qualifiés
         </button>
       </div>
-      <div className="card table-wrap">
+      <div
+        className="card table-wrap"
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={dropFiles}
+        style={dragOver ? { outline: "2px dashed var(--teal)" } : undefined}
+      >
         {rows.length === 0 ? <p className="empty">{query.trim().length >= 2 ? "Aucun document ne correspond à la recherche." : "Aucun document."}</p> : (
           <table>
             <thead>

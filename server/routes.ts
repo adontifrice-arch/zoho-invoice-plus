@@ -45,7 +45,7 @@ import { ensurePushConfigured, removePushSubscription, runNotificationSweep, sen
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 15 * 1024 * 1024 },
+  limits: { fileSize: 15 * 1024 * 1024, files: 20 },
 });
 
 export const router = Router();
@@ -470,66 +470,87 @@ router.get("/ged/search", (req, res) => {
   res.json({ hits: searchGed(store, q), refreshed: filled.changed });
 });
 
-router.post("/ged/upload", upload.single("file"), async (req, res) => {
-  const file = req.file;
-  if (!file) throw new AppError("Aucun fichier reçu.");
+router.post("/ged/upload", upload.array("file", 20), async (req, res) => {
+  const files = req.files;
+  const batch = Array.isArray(files) ? files : [];
+  if (batch.length === 0) throw new AppError("Aucun fichier reçu.");
   const sourceKind = req.body?.source === "scan" ? "scan" : "upload";
-  const clock = systemClock();
-  let { store, document } = ingestGedDocument(
-    readStore(),
-    {
-      buffer: file.buffer,
-      originalName: file.originalname,
-      mimeType: file.mimetype,
-      sourceKind,
-    },
-    clock,
-  );
+  const started = Date.now();
+  let store = readStore();
+  const createdIds: string[] = [];
+  const failures: { name: string; error: string }[] = [];
+  let ocrFailed = 0;
 
-  let ocrNote = "";
-  if (ocrConfigured()) {
-    store = applyOcrFields(store, document.id, { ocrStatus: "pending" }, clock);
+  for (const [index, file] of batch.entries()) {
+    const clock = systemClock(new Date(started + (batch.length - index)));
+    const name = file.originalname || "document";
     try {
-      const ocr = await runMindeeOcr(file.buffer, file.mimetype, file.originalname);
-      const billingClass =
-        ocr.docType === "supplier_invoice" || document.billingClass === "invoice"
-          ? "invoice"
-          : document.billingClass === "billable" || ocr.docType === "receipt" || ocr.docType === "expense"
-            ? "billable"
-            : document.billingClass;
-      store = applyOcrFields(
+      const ingested = ingestGedDocument(
         store,
-        document.id,
         {
-          ...ocr,
-          billingClass,
-          ocrStatus: "done",
-          ocrError: "",
+          buffer: file.buffer,
+          originalName: name,
+          mimeType: file.mimetype,
+          sourceKind,
         },
         clock,
       );
-      ocrNote = "OCR terminé — à qualifier.";
+      store = ingested.store;
+      const document = ingested.document;
+      createdIds.push(document.id);
+      if (ocrConfigured()) {
+        store = applyOcrFields(store, document.id, { ocrStatus: "pending" }, clock);
+        try {
+          const ocr = await runMindeeOcr(file.buffer, file.mimetype, name);
+          const billingClass =
+            ocr.docType === "supplier_invoice" || document.billingClass === "invoice"
+              ? "invoice"
+              : document.billingClass === "billable" || ocr.docType === "receipt" || ocr.docType === "expense"
+                ? "billable"
+                : document.billingClass;
+          store = applyOcrFields(
+            store,
+            document.id,
+            {
+              ...ocr,
+              billingClass,
+              ocrStatus: "done",
+              ocrError: "",
+            },
+            clock,
+          );
+        } catch (error) {
+          ocrFailed += 1;
+          store = applyOcrFields(
+            store,
+            document.id,
+            {
+              ocrStatus: "failed",
+              ocrError: error instanceof Error ? error.message : "OCR impossible",
+            },
+            clock,
+          );
+        }
+      }
     } catch (error) {
-      store = applyOcrFields(
-        store,
-        document.id,
-        {
-          ocrStatus: "failed",
-          ocrError: error instanceof Error ? error.message : "OCR impossible",
-        },
-        clock,
-      );
-      ocrNote = "Upload OK, OCR en échec.";
+      failures.push({ name, error: error instanceof Error ? error.message : "Fichier refusé." });
     }
   }
 
+  if (createdIds.length === 0) {
+    throw new AppError(failures.map((row) => `${row.name} : ${row.error}`).join(" ") || "Aucun document ajouté.");
+  }
+
+  const firstId = createdIds[0];
   const pushed = await sendPushToAll(store, {
-    title: "Document à qualifier",
-    body: document.originalName || "Nouveau document GED",
-    url: `/ged/${document.id}`,
+    title: createdIds.length > 1 ? "Documents à qualifier" : "Document à qualifier",
+    body: createdIds.length > 1 ? `${createdIds.length} documents ajoutés à la GED` : store.gedDocuments.find((row) => row.id === firstId)?.originalName || "Nouveau document GED",
+    url: createdIds.length === 1 && firstId ? `/ged/${firstId}` : "/ged",
   });
   saveStore(pushed.store);
-  res.status(201).json({ ...stateBody(pushed.store), createdId: document.id, flash: ocrNote || undefined });
+  const flash =
+    ocrFailed > 0 ? "Certains documents sont ajoutés, mais l'OCR a échoué." : failures.length > 0 ? "Certains fichiers ont été refusés." : undefined;
+  res.status(201).json({ ...stateBody(pushed.store), createdId: firstId, createdIds, failures, flash });
 });
 
 router.get("/ged/:id/file", (req, res) => {
@@ -598,6 +619,16 @@ function archiveSalesPdf(store: Store, pdf: Buffer, filename: string, sourceRef:
 export function apiError(err: unknown, _req: Request, res: Response, next: NextFunction): void {
   if (err instanceof AppError) {
     res.status(err.status).json({ error: err.message });
+    return;
+  }
+  if (err instanceof multer.MulterError) {
+    const message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "Un fichier dépasse 15 Mo."
+        : err.code === "LIMIT_FILE_COUNT" || err.code === "LIMIT_UNEXPECTED_FILE"
+          ? "20 fichiers maximum par envoi."
+          : "Envoi de fichiers impossible.";
+    res.status(400).json({ error: message });
     return;
   }
   if (err instanceof SyntaxError) {
