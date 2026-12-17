@@ -1,6 +1,6 @@
 import type { BillingClass, GedDocType, GedDocument, Store } from "../shared/types.js";
 import { readGedFile } from "./ged-files.js";
-import { extractPdfText } from "./pdf-text.js";
+import { extractDocumentText } from "./document-text.js";
 
 const INVOICE = /\b(facture|invoice|fact\.\s*n|n[°o]\s*(de\s*)?facture|total\s+ttc|montant\s+ttc|tva\s+collectee|net\s+a\s+payer)\b/i;
 const BILLABLE = /\b(bon de commande|bon de livraison|a facturer|facturable|feuille de temps|timesheet|note de frais|recu|receipt|ticket|devis|ordre de mission)\b/i;
@@ -35,7 +35,7 @@ export function indexBuffer(name: string, mimeType: string, buffer: Buffer, sour
   billingClass: BillingClass;
   docType: GedDocType | null;
 } {
-  const searchText = mimeType === "application/pdf" ? extractPdfText(buffer) : "";
+  const searchText = extractDocumentText(name, mimeType, buffer);
   const detected = classifyGed(name, searchText, sourceKind);
   return { searchText, billingClass: detected.billingClass, docType: detected.docType };
 }
@@ -45,9 +45,9 @@ export function backfillGedIndex(store: Store): { store: Store; changed: boolean
   const gedDocuments = store.gedDocuments.map((doc) => {
     if (doc.textIndexed) return doc;
     let searchText = doc.searchText || "";
-    if (!searchText && doc.mimeType === "application/pdf") {
+    if (!searchText) {
       try {
-        searchText = extractPdfText(readGedFile(doc.storedName));
+        searchText = extractDocumentText(doc.originalName, doc.mimeType, readGedFile(doc.storedName));
       } catch {
         searchText = "";
       }

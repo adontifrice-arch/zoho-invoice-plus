@@ -16,6 +16,15 @@ function id(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function acceptedDocument(name: string, mime: string): boolean {
+  const ext = name.toLowerCase().split(".").pop() ?? "";
+  if (mime === "application/pdf" || ext === "pdf") return true;
+  if (mime.startsWith("text/") || ext === "txt" || ext === "csv" || ext === "md") return true;
+  if (mime.includes("wordprocessingml") || ext === "docx") return true;
+  if (mime.startsWith("image/") || ["jpg", "jpeg", "png", "webp", "heic", "heif", "gif"].includes(ext)) return true;
+  return false;
+}
+
 function isDocType(value: unknown): value is GedDocType {
   return typeof value === "string" && GED_DOC_TYPES.some((entry) => entry.id === value);
 }
@@ -37,10 +46,9 @@ export type IngestInput = {
 };
 
 export function ingestGedDocument(store: Store, input: IngestInput, clock: Clock): { store: Store; document: GedDocument } {
-  const allowed = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
   const mime = input.mimeType || "application/octet-stream";
-  if (!allowed.includes(mime) && !mime.startsWith("image/")) {
-    throw new AppError("Format de fichier non pris en charge (PDF ou image).");
+  if (!acceptedDocument(input.originalName || "", mime)) {
+    throw new AppError("Format non pris en charge (PDF, Word, texte ou image).");
   }
   if (input.buffer.length > 15 * 1024 * 1024) {
     throw new AppError("Fichier trop volumineux (15 Mo max).");

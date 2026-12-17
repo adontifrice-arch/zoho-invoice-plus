@@ -319,6 +319,8 @@ export type GedDocument = {
   ocrError: string;
   billingClass: BillingClass;
   searchText: string;
+  /** Characters kept for search. Present on API responses; the text itself stays on the server. */
+  indexedChars?: number;
   textIndexed: boolean;
   createdAt: string;
   updatedAt: string;

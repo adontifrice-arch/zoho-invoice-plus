@@ -97,8 +97,8 @@ export function GedList() {
           <p className="kicker">Documents</p>
           <h1>GED</h1>
           <p className="lede">
-            Chaque document est indexé à l'entrée et classé en facture, facturable ou autre. {pending ? `${pending} à qualifier.` : "Rien en attente."}
-            {ocrReady ? " OCR Mindee actif." : " Le texte des PDF est recherchable ; un scan image le devient après qualification ou OCR."}
+            Un fichier déposé ici est lu et indexé sur son texte, qu'il s'agisse d'une facture, d'un contrat ou d'un autre document. {pending ? `${pending} à qualifier.` : "Rien en attente."}
+            {ocrReady ? " OCR Mindee actif pour les scans." : " PDF, Word et texte sont cherchables. Une photo n'a pas de texte lisible."}
           </p>
         </div>
         <div className="actions">
@@ -121,7 +121,7 @@ export function GedList() {
       <input
         ref={fileRef}
         type="file"
-        accept="application/pdf,image/*"
+        accept="application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx,.txt,.csv,.md,image/*"
         hidden
         onChange={(event) => void upload(event.target.files?.[0], "upload")}
       />
@@ -130,7 +130,7 @@ export function GedList() {
           className="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Rechercher dans le texte, le nom, le fournisseur…"
+          placeholder="Rechercher dans le texte du document…"
           aria-label="Recherche plein texte"
         />
       </div>
@@ -166,7 +166,8 @@ export function GedList() {
             <thead>
               <tr>
                 <th>Document</th>
-                <th>Classe</th>
+                <th>Texte</th>
+                <th>Lecture</th>
                 <th>Type</th>
                 <th>Date</th>
                 <th>Statut</th>
@@ -181,6 +182,7 @@ export function GedList() {
                     {doc.supplierName ? <span className="customer-sub">{doc.supplierName}</span> : null}
                     {snippets.get(doc.id) ? <span className="customer-sub">{snippets.get(doc.id)}</span> : null}
                   </td>
+                  <td>{doc.indexedChars ? "Indexé" : "Sans texte"}</td>
                   <td><span className="badge">{billingClassLabel(doc.billingClass)}</span></td>
                   <td>{gedDocTypeLabel(doc.docType)}</td>
                   <td>{doc.issueDate ? formatDate(doc.issueDate) : formatDate(doc.createdAt.slice(0, 10))}</td>
@@ -224,9 +226,9 @@ export function GedDetail() {
           <p className="kicker">GED</p>
           <h1>{doc.originalName}</h1>
           <p className="lede">
-            {billingClassLabel(doc.billingClass)}
-            {" · "}
-            {doc.qualificationStatus === "qualified" ? "Document qualifié." : "Qualifiez le type et les métriques."}
+            {doc.indexedChars ? `${doc.indexedChars.toLocaleString("fr-FR")} caractères indexés pour la recherche.` : "Aucun texte lisible dans ce fichier."}
+            {" "}
+            {doc.qualificationStatus === "qualified" ? "Document qualifié." : "La lecture propose une facture ou un autre type, à confirmer."}
             {doc.deductibleId ? (
               <>
                 {" "}
@@ -367,7 +369,7 @@ function QualifyForm({
       {document.ocrStatus === "done" ? <p className="hint">Champs préremplis par OCR — vérifiez avant validation.</p> : null}
       {document.ocrStatus === "failed" ? <p className="form-error">{document.ocrError || "OCR en échec"}</p> : null}
       <div className="form-grid" style={{ marginTop: 12 }}>
-        <Field label="Classe">
+        <Field label="Lecture">
           <select
             value={form.billingClass}
             onChange={(event) => {

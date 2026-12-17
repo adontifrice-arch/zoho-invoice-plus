@@ -58,7 +58,7 @@ function stateBody(store: Store = readStore()) {
   return {
     today: systemClock().today,
     ...store,
-    gedDocuments: store.gedDocuments.map((doc) => ({ ...doc, searchText: "" })),
+    gedDocuments: store.gedDocuments.map((doc) => ({ ...doc, searchText: "", indexedChars: doc.searchText.trim().length })),
     zoho: toPublicZoho(store.zoho),
     mail: mailStatus(),
   };
