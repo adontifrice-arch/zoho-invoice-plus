@@ -49,7 +49,7 @@ export function SettingsPage() {
       <section className="card" style={{ marginTop: 16 }}>
         <h2>Données de démonstration</h2>
         <p className="hint" style={{ marginTop: 8 }}>
-          Remplace les clients, articles, devis, factures, avoirs, paiements, taxes et devises par le jeu d'exemple. La connexion Zoho est conservée. Les fiches importées sont retirées.
+          Remplace les clients, articles, devis, factures, avoirs, paiements, taxes et devises par le jeu d'exemple.
         </p>
         <div className="actions" style={{ marginTop: 12 }}>
           <button className="btn btn-danger" type="button" onClick={() => setConfirm(true)}>Réinitialiser les données</button>
@@ -58,7 +58,7 @@ export function SettingsPage() {
       {confirm ? (
         <ConfirmDialog
           title="Revenir aux données de démonstration ?"
-          body="Les clients, pièces et fiches importées seront remplacés par l'exemple. La connexion Zoho, s'il y en a une, reste en place."
+          body="Les clients et les pièces seront remplacés par l'exemple."
           confirmLabel="Réinitialiser"
           danger
           busy={busyReset}

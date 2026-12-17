@@ -36,6 +36,14 @@ export function gedDocTypeLabel(type: GedDocType | null): string {
   return GED_DOC_TYPES.find((entry) => entry.id === type)?.label ?? type;
 }
 
+export function gedTypeText(type: GedDocType | null, customType = ""): string {
+  const standard = gedDocTypeLabel(type);
+  const custom = customType.trim();
+  if (!custom) return standard;
+  if (!type) return custom;
+  return `${custom} · ${standard}`;
+}
+
 export function billingClassLabel(value: BillingClass | null | undefined): string {
   if (!value) return "À classer";
   return BILLING_CLASSES.find((entry) => entry.id === value)?.label ?? value;

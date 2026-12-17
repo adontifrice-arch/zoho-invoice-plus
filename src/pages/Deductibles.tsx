@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatDate, formatMoney } from "../../shared/format";
-import { deductibleCategoryLabel, gedDocTypeLabel } from "../../shared/labels";
+import { deductibleCategoryLabel, gedTypeText } from "../../shared/labels";
 import { DEDUCTIBLE_CATEGORIES } from "../../shared/types";
 import type { DeductibleCategory } from "../../shared/types";
 import { useApp } from "../store";
@@ -127,7 +127,7 @@ export function DeductiblesPage() {
                       {row.reference ? <span className="customer-sub">{row.reference}</span> : null}
                     </td>
                     <td>{deductibleCategoryLabel(row.category)}</td>
-                    <td>{gedDocTypeLabel(doc?.docType ?? null)}</td>
+                    <td>{gedTypeText(doc?.docType ?? null, doc?.customType ?? "")}</td>
                     <td className="right">{formatMoney(row.htCents, row.currencyCode)}</td>
                     <td className="right">{formatMoney(row.vatCents, row.currencyCode)}</td>
                     <td className="right">{formatMoney(row.ttcCents, row.currencyCode)}</td>

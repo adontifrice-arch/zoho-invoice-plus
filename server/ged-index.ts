@@ -80,7 +80,7 @@ export function searchGed(store: Store, query: string): GedHit[] {
   const hits: { hit: GedHit; score: number }[] = [];
   for (const doc of store.gedDocuments) {
     const hay = fold(
-      [doc.originalName, doc.supplierName, doc.reference, doc.notes, doc.docType ?? "", doc.billingClass, doc.searchText].join("\n"),
+      [doc.originalName, doc.supplierName, doc.reference, doc.notes, doc.customType, doc.docType ?? "", doc.billingClass, doc.searchText].join("\n"),
     );
     if (!tokens.every((token) => hay.includes(token))) continue;
     const score = tokens.reduce((sum, token) => sum + (fold(doc.originalName).includes(token) ? 5 : 1), 0);

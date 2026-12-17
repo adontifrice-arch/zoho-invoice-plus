@@ -34,7 +34,6 @@ import type { CreditInput, CustomerInput, DocumentInput, ItemInput, PaymentInput
 import { mailStatus, sendMail, uniqueEmails } from "./mail.js";
 import { creditModel, invoiceModel, quoteModel, renderPdf, statementModel } from "./pdf.js";
 import { readStore, resetStore, saveStore, storageReport } from "./store.js";
-import { beginOAuth, disconnectZoho, finishOAuth, forgetZoho, importFromZoho, importZohoBundle, saveZohoConfig, selectOrganization } from "./zoho.js";
 import { toPublicZoho } from "../shared/zoho-public.js";
 import { customerTitle } from "../shared/format.js";
 import { applyOcrFields, deleteGedDocument, ingestGedDocument, qualifyGedDocument } from "./ged.js";
@@ -359,102 +358,6 @@ router.post("/invoices/:id/payments", async (req, res) => {
 router.delete("/payments/:id", (req, res) => {
   saveStore(deletePayment(readStore(), param(req.params.id)));
   res.json({ ...stateBody(), deleted: true });
-});
-
-router.post("/zoho/config", (req, res) => {
-  saveStore(saveZohoConfig(readStore(), req.body ?? {}));
-  res.json(stateBody());
-});
-
-router.get("/zoho/start", (_req, res) => {
-  try {
-    const begun = beginOAuth(readStore());
-    saveStore(begun.store);
-    res.redirect(begun.url);
-  } catch (error) {
-    const message = error instanceof AppError ? error.message : "Connexion Zoho impossible.";
-    const current = readStore();
-    saveStore({ ...current, zoho: { ...current.zoho, lastError: message } });
-    res.redirect("/import-zoho");
-  }
-});
-
-router.get("/zoho/callback", async (req, res) => {
-  try {
-    const next = await finishOAuth(
-      readStore(),
-      {
-        error: queryText(req.query.error),
-        code: queryText(req.query.code),
-        state: queryText(req.query.state),
-        location: queryText(req.query.location),
-        accountsServer: queryText(req.query["accounts-server"]),
-      },
-      systemClock().now,
-    );
-    saveStore(next);
-  } catch (error) {
-    const message = error instanceof AppError ? error.message : "La connexion Zoho a échoué.";
-    const current = readStore();
-    saveStore({ ...current, zoho: { ...current.zoho, oauthState: "", lastError: message } });
-  }
-  res.redirect("/import-zoho");
-});
-
-router.post("/zoho/organization", (req, res) => {
-  const organizationId = typeof req.body?.organizationId === "string" ? req.body.organizationId : "";
-  saveStore(selectOrganization(readStore(), organizationId));
-  res.json(stateBody());
-});
-
-router.post("/zoho/bundle", (req, res) => {
-  const body = req.body ?? {};
-  let store = importZohoBundle(readStore(), body, systemClock());
-  const organizationId = typeof body.organizationId === "string" ? body.organizationId.trim().slice(0, 40) : "";
-  const organizationName = typeof body.organizationName === "string" ? body.organizationName.trim().slice(0, 160) : "";
-  if (organizationId || organizationName) {
-    store = {
-      ...store,
-      zoho: {
-        ...store.zoho,
-        organizationId: organizationId || store.zoho.organizationId,
-        organizationName: organizationName || store.zoho.organizationName,
-        dataCenter: store.zoho.dataCenter || "eu",
-      },
-    };
-  }
-  if (body.settings && typeof body.settings === "object") store = updateSettings(store, body.settings);
-  saveStore(store);
-  res.json({
-    imported: store.zoho.lastImport,
-    customers: store.customers.length,
-    items: store.items.length,
-    invoices: store.invoices.length,
-    payments: store.payments.length,
-  });
-});
-
-router.post("/zoho/import", async (_req, res, next) => {
-  try {
-    saveStore(await importFromZoho(readStore(), systemClock()));
-    res.json(stateBody());
-  } catch (error) {
-    if (error instanceof AppError) {
-      const current = readStore();
-      saveStore({ ...current, zoho: { ...current.zoho, lastError: error.message } });
-    }
-    next(error);
-  }
-});
-
-router.post("/zoho/disconnect", (_req, res) => {
-  saveStore(disconnectZoho(readStore()));
-  res.json(stateBody());
-});
-
-router.post("/zoho/forget", (_req, res) => {
-  saveStore(forgetZoho(readStore()));
-  res.json(stateBody());
 });
 
 router.post("/tasks", (req, res) => {

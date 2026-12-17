@@ -20,7 +20,6 @@ const NAV = [
   { to: "/deductibles", label: "Déductibles", icon: "deduct", group: "Comptabilité" },
   { to: "/clients", label: "Clients", icon: "users", group: "Référentiel" },
   { to: "/articles", label: "Articles", icon: "tag", group: "Référentiel" },
-  { to: "/import-zoho", label: "Import Zoho", icon: "cloud", group: "Outils" },
   { to: "/taches", label: "Tâches", icon: "check", group: "Suivi" },
   { to: "/reglages", label: "Réglages", icon: "sliders", group: "Outils" },
   { to: "/coffre", label: "Coffre", icon: "lock", group: "Secret" },
@@ -235,8 +234,6 @@ function Icon({ name }: { name: (typeof NAV)[number]["icon"] }) {
       return <svg {...props}><ellipse cx="12" cy="7" rx="7" ry="3" /><path d="M5 7v10c0 1.7 3.1 3 7 3s7-1.3 7-3V7" /></svg>;
     case "sliders":
       return <svg {...props}><path d="M4 8h16M4 16h16" /><circle cx="9" cy="8" r="2" /><circle cx="15" cy="16" r="2" /></svg>;
-    case "cloud":
-      return <svg {...props}><path d="M7 18h10a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.6A3.5 3.5 0 0 0 7 18z" /><path d="M12 11v5M9.8 14.2 12 16.4l2.2-2.2" /></svg>;
     case "folder":
       return <svg {...props}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>;
     case "deduct":

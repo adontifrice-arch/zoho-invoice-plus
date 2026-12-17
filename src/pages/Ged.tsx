@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DragEvent, FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { centsToInput, formatDate, formatMoney, parseMoneyToCents } from "../../shared/format";
-import { billingClassLabel, deductibleCategoryLabel, gedDocTypeLabel } from "../../shared/labels";
+import { billingClassLabel, deductibleCategoryLabel, gedTypeText } from "../../shared/labels";
 import { BILLING_CLASSES, DEDUCTIBLE_CATEGORIES, GED_DOC_TYPES } from "../../shared/types";
 import type { BillingClass, DeductibleCategory, GedDocType, GedDocument } from "../../shared/types";
 import { useApp } from "../store";
@@ -213,7 +213,7 @@ export function GedList() {
                   </td>
                   <td>{doc.indexedChars ? "Indexé" : "Sans texte"}</td>
                   <td><span className="badge">{billingClassLabel(doc.billingClass)}</span></td>
-                  <td>{gedDocTypeLabel(doc.docType)}</td>
+                  <td>{gedTypeText(doc.docType, doc.customType)}</td>
                   <td>{doc.issueDate ? formatDate(doc.issueDate) : formatDate(doc.createdAt.slice(0, 10))}</td>
                   <td>
                     {doc.qualificationStatus === "qualified" ? (doc.deductible ? "Déductible" : "Classé") : "À qualifier"}
@@ -331,6 +331,7 @@ function QualifyForm({
   const [form, setForm] = useState({
     billingClass: (document.billingClass || "other") as BillingClass,
     docType: (document.docType || "receipt") as GedDocType,
+    customType: document.customType || "",
     supplierName: document.supplierName,
     issueDate: document.issueDate,
     ht: document.htCents != null ? centsToInput(document.htCents) : "",
@@ -348,6 +349,7 @@ function QualifyForm({
     setForm({
       billingClass: (document.billingClass || "other") as BillingClass,
       docType: (document.docType || "receipt") as GedDocType,
+      customType: document.customType || "",
       supplierName: document.supplierName,
       issueDate: document.issueDate,
       ht: document.htCents != null ? centsToInput(document.htCents) : "",
@@ -371,6 +373,7 @@ function QualifyForm({
         body: JSON.stringify({
           billingClass: form.billingClass,
           docType: form.docType,
+          customType: form.customType,
           supplierName: form.supplierName,
           issueDate: form.issueDate,
           htCents: form.ht ? parseMoneyToCents(form.ht) : null,
@@ -427,6 +430,9 @@ function QualifyForm({
               </option>
             ))}
           </select>
+        </Field>
+        <Field className="span-2" label="Type libre" hint="En plus du type choisi. Exemple : contrat, attestation, bon de commande.">
+          <input value={form.customType} onChange={(event) => setForm({ ...form, customType: event.target.value })} maxLength={80} />
         </Field>
         <Field label="Fournisseur">
           <input value={form.supplierName} onChange={(event) => setForm({ ...form, supplierName: event.target.value })} />

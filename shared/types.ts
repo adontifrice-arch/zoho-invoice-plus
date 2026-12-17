@@ -306,6 +306,8 @@ export type GedDocument = {
   sizeBytes: number;
   qualificationStatus: GedQualificationStatus;
   docType: GedDocType | null;
+  /** Free label in addition to the fixed document type. */
+  customType: string;
   supplierName: string;
   issueDate: string;
   htCents: number | null;

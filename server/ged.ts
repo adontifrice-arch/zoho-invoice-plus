@@ -64,6 +64,7 @@ export function ingestGedDocument(store: Store, input: IngestInput, clock: Clock
     sizeBytes: saved.sizeBytes,
     qualificationStatus: "unqualified",
     docType: indexed.docType,
+    customType: "",
     billingClass: indexed.billingClass,
     searchText: indexed.searchText,
     textIndexed: true,
@@ -96,6 +97,7 @@ export function ingestGedDocument(store: Store, input: IngestInput, clock: Clock
 
 export type QualifyInput = {
   docType?: unknown;
+  customType?: unknown;
   supplierName?: unknown;
   issueDate?: unknown;
   htCents?: unknown;
@@ -115,6 +117,7 @@ export function qualifyGedDocument(store: Store, documentId: string, body: Quali
   if (!current) throw new AppError("Document introuvable.", 404);
   if (!isDocType(body.docType)) throw new AppError("Indiquez un type de document.");
   const docType: GedDocType = body.docType;
+  const customType = typeof body.customType === "string" ? body.customType.trim().slice(0, 80) : "";
   const billingClass: BillingClass = isBillingClass(body.billingClass)
     ? body.billingClass
     : docType === "supplier_invoice" || docType === "sales_pdf"
@@ -154,6 +157,7 @@ export function qualifyGedDocument(store: Store, documentId: string, body: Quali
             ...row,
             qualificationStatus: "qualified",
             docType,
+            customType,
             billingClass,
             supplierName,
             issueDate,

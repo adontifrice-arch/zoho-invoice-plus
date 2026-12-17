@@ -11,7 +11,6 @@ import { QuoteDetail, QuoteEditor, QuoteList } from "./pages/Quotes";
 import { SettingsPage } from "./pages/Settings";
 import { TasksPage } from "./pages/Tasks";
 import { VaultPage } from "./pages/Vault";
-import { ZohoImportPage } from "./pages/ZohoImport";
 import { AuthGate } from "./auth";
 import { StoreProvider } from "./store";
 import { NotFound, Shell } from "./ui";
@@ -46,7 +45,6 @@ export function App() {
             <Route path="ged" element={<GedList />} />
             <Route path="ged/:id" element={<GedDetail />} />
             <Route path="deductibles" element={<DeductiblesPage />} />
-            <Route path="import-zoho" element={<ZohoImportPage />} />
             <Route path="taches" element={<TasksPage />} />
             <Route path="reglages" element={<SettingsPage />} />
             <Route path="coffre" element={<VaultPage />} />
