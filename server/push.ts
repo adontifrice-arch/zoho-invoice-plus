@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import webpush from "web-push";
+import { generateVAPIDKeys, sendNotification, setVapidDetails } from "web-push";
 import type { Clock, PushSubscriptionRecord, Store } from "../shared/types.js";
 import { diffDays, invoiceBalance, invoiceViewStatus } from "../shared/money.js";
 import { AppError } from "./logic.js";
@@ -26,7 +26,7 @@ function loadOrCreateKeys(): VapidKeys | null {
     /* create below */
   }
   try {
-    const generated = webpush.generateVAPIDKeys();
+    const generated = generateVAPIDKeys();
     const keys = { publicKey: generated.publicKey, privateKey: generated.privateKey };
     fs.mkdirSync(path.dirname(keysFile()), { recursive: true });
     fs.writeFileSync(keysFile(), JSON.stringify(keys, null, 2));
@@ -40,7 +40,7 @@ export function ensurePushConfigured(): { ok: boolean; publicKey: string } {
   const keys = loadOrCreateKeys();
   if (!keys) return { ok: false, publicKey: "" };
   if (!configured) {
-    webpush.setVapidDetails(
+    setVapidDetails(
       process.env.VAPID_SUBJECT?.trim() || "mailto:facturation@offthegrid.local",
       keys.publicKey,
       keys.privateKey,
@@ -94,7 +94,7 @@ export async function sendPushToAll(
   const message = JSON.stringify(payload);
   for (const sub of store.pushSubscriptions) {
     try {
-      await webpush.sendNotification(
+      await sendNotification(
         {
           endpoint: sub.endpoint,
           keys: { p256dh: sub.p256dh, auth: sub.auth },
