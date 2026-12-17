@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { centsToInput, formatDate, formatMoney, parseMoneyToCents } from "../../shared/format";
-import { deductibleCategoryLabel, gedDocTypeLabel } from "../../shared/labels";
-import { DEDUCTIBLE_CATEGORIES, GED_DOC_TYPES } from "../../shared/types";
-import type { DeductibleCategory, GedDocType, GedDocument } from "../../shared/types";
+import { billingClassLabel, deductibleCategoryLabel, gedDocTypeLabel } from "../../shared/labels";
+import { BILLING_CLASSES, DEDUCTIBLE_CATEGORIES, GED_DOC_TYPES } from "../../shared/types";
+import type { BillingClass, DeductibleCategory, GedDocType, GedDocument } from "../../shared/types";
 import { useApp } from "../store";
 import { ConfirmDialog, Field, useTitle } from "../ui";
 
@@ -15,8 +15,33 @@ export function GedList() {
   const fileRef = useRef<HTMLInputElement>(null);
   const scanRef = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<"all" | "unqualified" | "qualified">("all");
+  const [classFilter, setClassFilter] = useState<"all" | BillingClass>("all");
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<{ id: string; snippet: string }[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [ocrReady, setOcrReady] = useState(false);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setHits(null);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      fetch(`/api/ged/search?q=${encodeURIComponent(q)}`)
+        .then((response) => {
+          if (!response.ok) throw new Error("Recherche impossible.");
+          return response.json() as Promise<{ hits?: { id: string; snippet: string }[]; refreshed?: boolean }>;
+        })
+        .then((data) => {
+          setHits(data.hits ?? []);
+          if (data.refreshed) return reload();
+          return undefined;
+        })
+        .catch(() => setHits([]));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     fetch("/api/ged/ocr-status")
@@ -27,11 +52,19 @@ export function GedList() {
 
   if (!state) return null;
   const docs = [...(state.gedDocuments ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const rows = docs.filter((doc) => {
-    if (filter === "unqualified") return doc.qualificationStatus !== "qualified";
-    if (filter === "qualified") return doc.qualificationStatus === "qualified";
-    return true;
-  });
+  const snippets = new Map((hits ?? []).map((hit) => [hit.id, hit.snippet]));
+  const rows = docs
+    .filter((doc) => {
+      if (classFilter !== "all" && doc.billingClass !== classFilter) return false;
+      if (filter === "unqualified") return doc.qualificationStatus !== "qualified";
+      if (filter === "qualified") return doc.qualificationStatus === "qualified";
+      return true;
+    })
+    .filter((doc) => !hits || snippets.has(doc.id))
+    .sort((a, b) => {
+      if (!hits) return 0;
+      return (hits.findIndex((hit) => hit.id === a.id)) - (hits.findIndex((hit) => hit.id === b.id));
+    });
   const pending = docs.filter((doc) => doc.qualificationStatus !== "qualified").length;
 
   async function upload(file: File | undefined, source: "upload" | "scan") {
@@ -64,8 +97,8 @@ export function GedList() {
           <p className="kicker">Documents</p>
           <h1>GED</h1>
           <p className="lede">
-            Fourre-tout : déposez ou scannez, puis qualifiez. {pending ? `${pending} à qualifier.` : "Rien en attente."}
-            {ocrReady ? " OCR Mindee actif." : " OCR non configuré (saisie manuelle)."}
+            Chaque document est indexé à l'entrée et classé en facture, facturable ou autre. {pending ? `${pending} à qualifier.` : "Rien en attente."}
+            {ocrReady ? " OCR Mindee actif." : " Le texte des PDF est recherchable ; un scan image le devient après qualification ou OCR."}
           </p>
         </div>
         <div className="actions">
@@ -92,6 +125,30 @@ export function GedList() {
         hidden
         onChange={(event) => void upload(event.target.files?.[0], "upload")}
       />
+      <div className="toolbar">
+        <input
+          className="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Rechercher dans le texte, le nom, le fournisseur…"
+          aria-label="Recherche plein texte"
+        />
+      </div>
+      <div className="actions" style={{ marginBottom: 8 }}>
+        <button className={classFilter === "all" ? "btn btn-primary btn-small" : "btn btn-ghost btn-small"} type="button" onClick={() => setClassFilter("all")}>
+          Toutes les classes
+        </button>
+        {BILLING_CLASSES.map((entry) => (
+          <button
+            key={entry.id}
+            className={classFilter === entry.id ? "btn btn-primary btn-small" : "btn btn-ghost btn-small"}
+            type="button"
+            onClick={() => setClassFilter(entry.id)}
+          >
+            {entry.label}
+          </button>
+        ))}
+      </div>
       <div className="actions" style={{ marginBottom: 12 }}>
         <button className={filter === "all" ? "btn btn-primary btn-small" : "btn btn-ghost btn-small"} type="button" onClick={() => setFilter("all")}>
           Tous
@@ -104,11 +161,12 @@ export function GedList() {
         </button>
       </div>
       <div className="card table-wrap">
-        {rows.length === 0 ? <p className="empty">Aucun document.</p> : (
+        {rows.length === 0 ? <p className="empty">{query.trim().length >= 2 ? "Aucun document ne correspond à la recherche." : "Aucun document."}</p> : (
           <table>
             <thead>
               <tr>
                 <th>Document</th>
+                <th>Classe</th>
                 <th>Type</th>
                 <th>Date</th>
                 <th>Statut</th>
@@ -121,7 +179,9 @@ export function GedList() {
                   <td>
                     <strong>{doc.originalName}</strong>
                     {doc.supplierName ? <span className="customer-sub">{doc.supplierName}</span> : null}
+                    {snippets.get(doc.id) ? <span className="customer-sub">{snippets.get(doc.id)}</span> : null}
                   </td>
+                  <td><span className="badge">{billingClassLabel(doc.billingClass)}</span></td>
                   <td>{gedDocTypeLabel(doc.docType)}</td>
                   <td>{doc.issueDate ? formatDate(doc.issueDate) : formatDate(doc.createdAt.slice(0, 10))}</td>
                   <td>
@@ -164,6 +224,8 @@ export function GedDetail() {
           <p className="kicker">GED</p>
           <h1>{doc.originalName}</h1>
           <p className="lede">
+            {billingClassLabel(doc.billingClass)}
+            {" · "}
             {doc.qualificationStatus === "qualified" ? "Document qualifié." : "Qualifiez le type et les métriques."}
             {doc.deductibleId ? (
               <>
@@ -236,6 +298,7 @@ function QualifyForm({
   const linked = state?.deductibles?.find((row) => row.id === document.deductibleId);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
+    billingClass: (document.billingClass || "other") as BillingClass,
     docType: (document.docType || "receipt") as GedDocType,
     supplierName: document.supplierName,
     issueDate: document.issueDate,
@@ -252,6 +315,7 @@ function QualifyForm({
   useEffect(() => {
     const current = state?.deductibles?.find((row) => row.id === document.deductibleId);
     setForm({
+      billingClass: (document.billingClass || "other") as BillingClass,
       docType: (document.docType || "receipt") as GedDocType,
       supplierName: document.supplierName,
       issueDate: document.issueDate,
@@ -274,6 +338,7 @@ function QualifyForm({
       await mutate(`/api/ged/${document.id}/qualify`, {
         method: "POST",
         body: JSON.stringify({
+          billingClass: form.billingClass,
           docType: form.docType,
           supplierName: form.supplierName,
           issueDate: form.issueDate,
@@ -302,6 +367,27 @@ function QualifyForm({
       {document.ocrStatus === "done" ? <p className="hint">Champs préremplis par OCR — vérifiez avant validation.</p> : null}
       {document.ocrStatus === "failed" ? <p className="form-error">{document.ocrError || "OCR en échec"}</p> : null}
       <div className="form-grid" style={{ marginTop: 12 }}>
+        <Field label="Classe">
+          <select
+            value={form.billingClass}
+            onChange={(event) => {
+              const billingClass = event.target.value as BillingClass;
+              const docType =
+                billingClass === "invoice" && form.docType !== "sales_pdf" && form.docType !== "supplier_invoice"
+                  ? "supplier_invoice"
+                  : billingClass === "billable" && (form.docType === "other" || !form.docType)
+                    ? "receipt"
+                    : form.docType;
+              setForm({ ...form, billingClass, docType });
+            }}
+          >
+            {BILLING_CLASSES.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.label}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Type">
           <select value={form.docType} onChange={(event) => setForm({ ...form, docType: event.target.value as GedDocType })}>
             {GED_DOC_TYPES.map((entry) => (

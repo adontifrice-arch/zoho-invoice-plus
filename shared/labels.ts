@@ -1,6 +1,5 @@
-import type { DeductibleCategory, GedDocType, InvoiceViewStatus, QuoteStatus } from "./types.js";
-import { DEDUCTIBLE_CATEGORIES, GED_DOC_TYPES, PAYMENT_METHODS } from "./types.js";
-import type { PaymentMethod } from "./types.js";
+import { BILLING_CLASSES, DEDUCTIBLE_CATEGORIES, GED_DOC_TYPES, PAYMENT_METHODS } from "./types.js";
+import type { BillingClass, DeductibleCategory, GedDocType, InvoiceViewStatus, PaymentMethod, QuoteStatus } from "./types.js";
 
 export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = {
   draft: "Brouillon",
@@ -35,6 +34,11 @@ export function paymentMethodLabel(method: PaymentMethod): string {
 export function gedDocTypeLabel(type: GedDocType | null): string {
   if (!type) return "Non qualifié";
   return GED_DOC_TYPES.find((entry) => entry.id === type)?.label ?? type;
+}
+
+export function billingClassLabel(value: BillingClass | null | undefined): string {
+  if (!value) return "À classer";
+  return BILLING_CLASSES.find((entry) => entry.id === value)?.label ?? value;
 }
 
 export function deductibleCategoryLabel(category: DeductibleCategory): string {

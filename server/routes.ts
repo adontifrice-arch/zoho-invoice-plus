@@ -38,6 +38,7 @@ import { beginOAuth, disconnectZoho, finishOAuth, forgetZoho, importFromZoho, im
 import { toPublicZoho } from "../shared/zoho-public.js";
 import { customerTitle } from "../shared/format.js";
 import { applyOcrFields, deleteGedDocument, ingestGedDocument, qualifyGedDocument } from "./ged.js";
+import { backfillGedIndex, searchGed } from "./ged-index.js";
 import { readGedFile } from "./ged-files.js";
 import { ocrConfigured, runMindeeOcr } from "./ocr.js";
 import { ensurePushConfigured, removePushSubscription, runNotificationSweep, sendPushToAll, upsertPushSubscription } from "./push.js";
@@ -54,7 +55,13 @@ function param(value: string | string[]): string {
 }
 
 function stateBody(store: Store = readStore()) {
-  return { today: systemClock().today, ...store, zoho: toPublicZoho(store.zoho), mail: mailStatus() };
+  return {
+    today: systemClock().today,
+    ...store,
+    gedDocuments: store.gedDocuments.map((doc) => ({ ...doc, searchText: "" })),
+    zoho: toPublicZoho(store.zoho),
+    mail: mailStatus(),
+  };
 }
 
 function recipientsFrom(body: unknown): { to: string[]; cc: string[] } {
@@ -91,7 +98,13 @@ router.get("/mail/status", (_req, res) => {
 });
 
 router.get("/state", (_req, res) => {
-  res.json(stateBody());
+  let store = readStore();
+  const filled = backfillGedIndex(store);
+  if (filled.changed) {
+    store = filled.store;
+    saveStore(store);
+  }
+  res.json(stateBody(store));
 });
 
 router.put("/settings", (req, res) => {
@@ -446,6 +459,17 @@ router.get("/ged/ocr-status", (_req, res) => {
   res.json({ configured: ocrConfigured() });
 });
 
+router.get("/ged/search", (req, res) => {
+  const q = queryText(req.query.q).slice(0, 200);
+  let store = readStore();
+  const filled = backfillGedIndex(store);
+  if (filled.changed) {
+    store = filled.store;
+    saveStore(store);
+  }
+  res.json({ hits: searchGed(store, q), refreshed: filled.changed });
+});
+
 router.post("/ged/upload", upload.single("file"), async (req, res) => {
   const file = req.file;
   if (!file) throw new AppError("Aucun fichier reçu.");
@@ -467,11 +491,18 @@ router.post("/ged/upload", upload.single("file"), async (req, res) => {
     store = applyOcrFields(store, document.id, { ocrStatus: "pending" }, clock);
     try {
       const ocr = await runMindeeOcr(file.buffer, file.mimetype, file.originalname);
+      const billingClass =
+        ocr.docType === "supplier_invoice" || document.billingClass === "invoice"
+          ? "invoice"
+          : document.billingClass === "billable" || ocr.docType === "receipt" || ocr.docType === "expense"
+            ? "billable"
+            : document.billingClass;
       store = applyOcrFields(
         store,
         document.id,
         {
           ...ocr,
+          billingClass,
           ocrStatus: "done",
           ocrError: "",
         },

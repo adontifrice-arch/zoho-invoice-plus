@@ -212,6 +212,9 @@ function normalizeGedDocument(row: Record<string, unknown>): GedDocument | null 
       row.docType === "other"
         ? row.docType
         : null,
+    billingClass: row.billingClass === "invoice" || row.billingClass === "billable" ? row.billingClass : "other",
+    searchText: typeof row.searchText === "string" ? row.searchText.slice(0, 80_000) : "",
+    textIndexed: row.textIndexed === true,
     supplierName: typeof row.supplierName === "string" ? row.supplierName : "",
     issueDate: typeof row.issueDate === "string" ? row.issueDate : "",
     htCents: numberOf(row.htCents),

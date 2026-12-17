@@ -1,4 +1,5 @@
 import type {
+  BillingClass,
   Clock,
   Deductible,
   DeductibleCategory,
@@ -9,6 +10,7 @@ import type {
 import { DEDUCTIBLE_CATEGORIES, GED_DOC_TYPES } from "../shared/types.js";
 import { AppError } from "./logic.js";
 import { deleteGedFile, storeGedFile } from "./ged-files.js";
+import { indexBuffer } from "./ged-index.js";
 
 function id(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 10)}`;
@@ -16,6 +18,10 @@ function id(prefix: string): string {
 
 function isDocType(value: unknown): value is GedDocType {
   return typeof value === "string" && GED_DOC_TYPES.some((entry) => entry.id === value);
+}
+
+function isBillingClass(value: unknown): value is BillingClass {
+  return value === "invoice" || value === "billable" || value === "other";
 }
 
 function isCategory(value: unknown): value is DeductibleCategory {
@@ -41,6 +47,7 @@ export function ingestGedDocument(store: Store, input: IngestInput, clock: Clock
   }
   const saved = storeGedFile(input.buffer, input.originalName || "document", mime);
   const now = clock.now;
+  const indexed = indexBuffer(input.originalName || "document", mime, input.buffer, input.sourceKind);
   const document: GedDocument = {
     id: id("ged"),
     originalName: (input.originalName || "document").slice(0, 200),
@@ -48,7 +55,10 @@ export function ingestGedDocument(store: Store, input: IngestInput, clock: Clock
     mimeType: mime,
     sizeBytes: saved.sizeBytes,
     qualificationStatus: "unqualified",
-    docType: input.sourceKind === "sales_pdf" ? "sales_pdf" : null,
+    docType: indexed.docType,
+    billingClass: indexed.billingClass,
+    searchText: indexed.searchText,
+    textIndexed: true,
     supplierName: "",
     issueDate: "",
     htCents: null,
@@ -89,6 +99,7 @@ export type QualifyInput = {
   deductible?: unknown;
   category?: unknown;
   reviewStatus?: unknown;
+  billingClass?: unknown;
 };
 
 export function qualifyGedDocument(store: Store, documentId: string, body: QualifyInput, clock: Clock): { store: Store; document: GedDocument } {
@@ -96,6 +107,13 @@ export function qualifyGedDocument(store: Store, documentId: string, body: Quali
   if (!current) throw new AppError("Document introuvable.", 404);
   if (!isDocType(body.docType)) throw new AppError("Indiquez un type de document.");
   const docType: GedDocType = body.docType;
+  const billingClass: BillingClass = isBillingClass(body.billingClass)
+    ? body.billingClass
+    : docType === "supplier_invoice" || docType === "sales_pdf"
+      ? "invoice"
+      : docType === "receipt" || docType === "expense"
+        ? "billable"
+        : current.billingClass;
 
   const supplierName = typeof body.supplierName === "string" ? body.supplierName.trim().slice(0, 160) : "";
   const issueDate = typeof body.issueDate === "string" ? body.issueDate.trim().slice(0, 10) : "";
@@ -128,6 +146,7 @@ export function qualifyGedDocument(store: Store, documentId: string, body: Quali
             ...row,
             qualificationStatus: "qualified",
             docType,
+            billingClass,
             supplierName,
             issueDate,
             htCents,
@@ -227,7 +246,7 @@ export function deleteGedDocument(store: Store, documentId: string): Store {
 export function applyOcrFields(
   store: Store,
   documentId: string,
-  fields: Partial<Pick<GedDocument, "docType" | "supplierName" | "issueDate" | "htCents" | "vatCents" | "ttcCents" | "currencyCode" | "reference" | "ocrStatus" | "ocrError">>,
+  fields: Partial<Pick<GedDocument, "docType" | "billingClass" | "supplierName" | "issueDate" | "htCents" | "vatCents" | "ttcCents" | "currencyCode" | "reference" | "ocrStatus" | "ocrError">>,
   clock: Clock,
 ): Store {
   return {

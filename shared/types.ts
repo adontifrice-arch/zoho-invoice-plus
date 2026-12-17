@@ -271,6 +271,14 @@ export const GED_DOC_TYPES = [
 
 export type GedDocType = (typeof GED_DOC_TYPES)[number]["id"];
 
+export const BILLING_CLASSES = [
+  { id: "invoice", label: "Facture" },
+  { id: "billable", label: "Facturable" },
+  { id: "other", label: "Autre" },
+] as const;
+
+export type BillingClass = (typeof BILLING_CLASSES)[number]["id"];
+
 export const DEDUCTIBLE_CATEGORIES = [
   { id: "supplies", label: "Fournitures" },
   { id: "travel", label: "Déplacement" },
@@ -309,6 +317,9 @@ export type GedDocument = {
   sourceRef: string;
   ocrStatus: "none" | "pending" | "done" | "failed";
   ocrError: string;
+  billingClass: BillingClass;
+  searchText: string;
+  textIndexed: boolean;
   createdAt: string;
   updatedAt: string;
 };
