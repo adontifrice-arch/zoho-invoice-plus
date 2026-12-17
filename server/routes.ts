@@ -42,6 +42,7 @@ import { backfillGedIndex, searchGed } from "./ged-index.js";
 import { readGedFile } from "./ged-files.js";
 import { ocrConfigured, runMindeeOcr } from "./ocr.js";
 import { ensurePushConfigured, removePushSubscription, runNotificationSweep, sendPushToAll, upsertPushSubscription } from "./push.js";
+import { VaultError, createVaultItem, deleteVaultItem, listVault, updateVaultItem } from "./vault.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -454,6 +455,42 @@ router.post("/zoho/forget", (_req, res) => {
   saveStore(forgetZoho(readStore()));
   res.json(stateBody());
 });
+
+router.get("/vault", (_req, res) => {
+  res.json(listVault());
+});
+
+router.post("/vault", (req, res) => {
+  try {
+    const item = createVaultItem(req.body ?? {}, systemClock().now);
+    res.status(201).json({ item });
+  } catch (error) {
+    raiseVault(error);
+  }
+});
+
+router.put("/vault/:id", (req, res) => {
+  try {
+    const item = updateVaultItem(param(req.params.id), req.body ?? {}, systemClock().now);
+    res.json({ item });
+  } catch (error) {
+    raiseVault(error);
+  }
+});
+
+router.delete("/vault/:id", (req, res) => {
+  try {
+    deleteVaultItem(param(req.params.id));
+    res.json({ deleted: true });
+  } catch (error) {
+    raiseVault(error);
+  }
+});
+
+function raiseVault(error: unknown): never {
+  if (error instanceof VaultError) throw new AppError(error.message, error.status);
+  throw error;
+}
 
 router.get("/ged/ocr-status", (_req, res) => {
   res.json({ configured: ocrConfigured() });

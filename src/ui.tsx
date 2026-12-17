@@ -22,6 +22,7 @@ const NAV = [
   { to: "/articles", label: "Articles", icon: "tag", group: "Référentiel" },
   { to: "/import-zoho", label: "Import Zoho", icon: "cloud", group: "Outils" },
   { to: "/reglages", label: "Réglages", icon: "sliders", group: "Outils" },
+  { to: "/coffre", label: "Coffre", icon: "lock", group: "Secret" },
 ] as const;
 
 function invoiceDesk(pathname: string): boolean {
@@ -239,5 +240,7 @@ function Icon({ name }: { name: (typeof NAV)[number]["icon"] }) {
       return <svg {...props}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>;
     case "deduct":
       return <svg {...props}><path d="M4 6h16M4 12h10M4 18h7" /><path d="M16 14l3 3 3-5" /></svg>;
+    case "lock":
+      return <svg {...props}><rect x="5" y="11" width="14" height="9" rx="1.5" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
   }
 }

@@ -9,6 +9,7 @@ import { ItemList } from "./pages/Items";
 import { PaymentList } from "./pages/Payments";
 import { QuoteDetail, QuoteEditor, QuoteList } from "./pages/Quotes";
 import { SettingsPage } from "./pages/Settings";
+import { VaultPage } from "./pages/Vault";
 import { ZohoImportPage } from "./pages/ZohoImport";
 import { AuthGate } from "./auth";
 import { StoreProvider } from "./store";
@@ -46,6 +47,7 @@ export function App() {
             <Route path="deductibles" element={<DeductiblesPage />} />
             <Route path="import-zoho" element={<ZohoImportPage />} />
             <Route path="reglages" element={<SettingsPage />} />
+            <Route path="coffre" element={<VaultPage />} />
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
