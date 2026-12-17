@@ -42,6 +42,15 @@ export function Shell() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+
   if (!state && error) {
     return (
       <div className="boot-error">
@@ -60,14 +69,19 @@ export function Shell() {
   return (
     <div className="app">
       {open ? <button className="scrim" type="button" aria-label="Fermer le menu" onClick={() => setOpen(false)} /> : null}
-      <aside className={open ? "sidebar open" : "sidebar"}>
-        <Link className="brand" to="/">
-          <Mark tone="paper" />
-          <span>
-            <strong>OFF<i>the</i>GRID</strong>
-            <small>Facturation</small>
-          </span>
-        </Link>
+      <aside id="app-menu" className={open ? "sidebar open" : "sidebar"}>
+        <div className="sidebar-top">
+          <Link className="brand" to="/">
+            <Mark tone="paper" />
+            <span>
+              <strong>OFF<i>the</i>GRID</strong>
+              <small>Facturation</small>
+            </span>
+          </Link>
+          <button className="sidebar-close" type="button" onClick={() => setOpen(false)}>
+            Fermer
+          </button>
+        </div>
         <div className="nav-new">
           <Link className="btn btn-primary" to="/factures/nouvelle">Nouvelle facture</Link>
         </div>
@@ -103,7 +117,13 @@ export function Shell() {
       </aside>
       <div className="main">
         <div className="mobile-bar">
-          <button className="btn btn-ghost btn-small" type="button" onClick={() => setOpen(true)}>
+          <button
+            className="btn btn-ghost btn-small menu-btn"
+            type="button"
+            aria-expanded={open}
+            aria-controls="app-menu"
+            onClick={() => setOpen((value) => !value)}
+          >
             Menu
           </button>
           <strong>Off The Grid</strong>
