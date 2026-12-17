@@ -1,3 +1,7 @@
+import type { Task } from "./tasks.js";
+
+export type { Task, TaskRecurrence } from "./tasks.js";
+
 export const VAT_RATES = [
   { bps: 2000, label: "20 %" },
   { bps: 1000, label: "10 %" },
@@ -366,6 +370,7 @@ export type Store = {
   gedDocuments: GedDocument[];
   deductibles: Deductible[];
   pushSubscriptions: PushSubscriptionRecord[];
+  tasks: Task[];
   zoho: ZohoConnection;
 };
 

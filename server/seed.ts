@@ -402,6 +402,7 @@ export function seedStore(clock: Clock): Store {
     gedDocuments: [],
     deductibles: [],
     pushSubscriptions: [],
+    tasks: [],
     zoho: emptyZoho(),
   };
 }

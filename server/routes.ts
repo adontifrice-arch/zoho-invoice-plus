@@ -43,6 +43,7 @@ import { readGedFile } from "./ged-files.js";
 import { ocrConfigured, runMindeeOcr } from "./ocr.js";
 import { ensurePushConfigured, removePushSubscription, runNotificationSweep, sendPushToAll, upsertPushSubscription } from "./push.js";
 import { VaultError, createVaultItem, deleteVaultItem, listVault, updateVaultItem } from "./vault.js";
+import { completeTask, createTask, deleteTask, updateTask } from "./tasks.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -454,6 +455,27 @@ router.post("/zoho/disconnect", (_req, res) => {
 router.post("/zoho/forget", (_req, res) => {
   saveStore(forgetZoho(readStore()));
   res.json(stateBody());
+});
+
+router.post("/tasks", (req, res) => {
+  saveStore(createTask(readStore(), req.body ?? {}, systemClock()));
+  res.status(201).json(stateBody());
+});
+
+router.put("/tasks/:id", (req, res) => {
+  saveStore(updateTask(readStore(), param(req.params.id), req.body ?? {}, systemClock()));
+  res.json(stateBody());
+});
+
+router.post("/tasks/:id/done", (req, res) => {
+  const result = completeTask(readStore(), param(req.params.id), systemClock());
+  saveStore(result.store);
+  res.json({ ...stateBody(), flash: result.summary });
+});
+
+router.delete("/tasks/:id", (req, res) => {
+  saveStore(deleteTask(readStore(), param(req.params.id)));
+  res.json({ ...stateBody(), deleted: true });
 });
 
 router.get("/vault", (_req, res) => {

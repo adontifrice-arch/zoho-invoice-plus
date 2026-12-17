@@ -287,7 +287,7 @@ function PushSettings({ notify }: { notify: (message: string) => void }) {
     <section className="card" style={{ marginTop: 16 }}>
       <h2>Notifications</h2>
       <p className="hint" style={{ marginTop: 8 }}>
-        Factures (J-3 / retard), documents GED à qualifier, paiements et relances. Sur iPhone, installez d’abord l’app sur l’écran d’accueil.
+        Factures (J-3 / retard), tâches, documents GED à qualifier, paiements et relances. Sur iPhone, installez d’abord l’app sur l’écran d’accueil.
       </p>
       {!supported ? (
         <p className="hint" style={{ marginTop: 8 }}>Ce navigateur ne gère pas les notifications push.</p>

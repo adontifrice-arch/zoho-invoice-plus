@@ -3,6 +3,7 @@ import path from "node:path";
 import { systemClock } from "../shared/clock.js";
 import { authRouter, requireAccount } from "./auth.js";
 import { ensurePushConfigured, runNotificationSweep } from "./push.js";
+import { remindTasks } from "./tasks.js";
 import { apiError, router } from "./routes.js";
 import { readStore, saveStore } from "./store.js";
 
@@ -59,6 +60,16 @@ server.on("listening", () => {
       console.error("Sweep notifications", error);
     }
   };
+  const remind = async () => {
+    try {
+      const result = await remindTasks(readStore(), systemClock());
+      if (result.changed) saveStore(result.store);
+    } catch (error) {
+      console.error("Rappels tâches", error);
+    }
+  };
   void sweep();
+  void remind();
   setInterval(() => void sweep(), 6 * 60 * 60 * 1000);
+  setInterval(() => void remind(), 5 * 60 * 1000);
 });

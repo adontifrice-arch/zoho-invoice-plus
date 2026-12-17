@@ -13,11 +13,13 @@ import type {
   Payment,
   PushSubscriptionRecord,
   Quote,
+  Task,
   Settings,
   Store,
   Tax,
   ZohoOrganization,
 } from "../shared/types.js";
+import { isRecurrence, isReminderMinutes } from "../shared/tasks.js";
 import { emptyZoho, isDataCenter } from "../shared/zoho-public.js";
 
 export function normalizeStore(value: unknown): Store {
@@ -39,6 +41,7 @@ export function normalizeStore(value: unknown): Store {
     gedDocuments: rows(raw.gedDocuments, normalizeGedDocument),
     deductibles: rows(raw.deductibles, normalizeDeductible),
     pushSubscriptions: rows(raw.pushSubscriptions, normalizePushSubscription),
+    tasks: rows(raw.tasks, normalizeTask),
     zoho: normalizeZoho(raw.zoho),
   };
 }
@@ -288,6 +291,24 @@ function normalizeCurrency(row: Record<string, unknown>): Currency | null {
     name: typeof row.name === "string" && row.name ? row.name : code,
     symbol: typeof row.symbol === "string" && row.symbol ? row.symbol : code,
     isBase: row.isBase === true,
+  };
+}
+
+function normalizeTask(row: Record<string, unknown>): Task | null {
+  if (typeof row.id !== "string" || typeof row.title !== "string" || !row.title.trim()) return null;
+  const due = typeof row.dueAt === "string" ? Date.parse(row.dueAt) : NaN;
+  if (!Number.isFinite(due)) return null;
+  return {
+    id: row.id,
+    title: row.title.trim().slice(0, 160),
+    notes: typeof row.notes === "string" ? row.notes.slice(0, 2000) : "",
+    dueAt: new Date(due).toISOString(),
+    reminderMinutes: isReminderMinutes(row.reminderMinutes) ? row.reminderMinutes : null,
+    recurrence: isRecurrence(row.recurrence) ? row.recurrence : "none",
+    doneAt: typeof row.doneAt === "string" && Number.isFinite(Date.parse(row.doneAt)) ? new Date(row.doneAt).toISOString() : null,
+    remindedAt: typeof row.remindedAt === "string" && Number.isFinite(Date.parse(row.remindedAt)) ? new Date(row.remindedAt).toISOString() : null,
+    createdAt: typeof row.createdAt === "string" ? row.createdAt : new Date(due).toISOString(),
+    updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : new Date(due).toISOString(),
   };
 }
 
